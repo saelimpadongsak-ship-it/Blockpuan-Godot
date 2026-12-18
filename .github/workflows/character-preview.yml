@@ -1,0 +1,28 @@
+name: Character preview
+on:
+  push:
+    paths:
+      - 'prototype/**'
+      - '.github/workflows/character-preview.yml'
+  workflow_dispatch:
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1-mesa-dri ffmpeg unzip
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o /tmp/g.zip
+          unzip /tmp/g.zip -d /tmp/g
+          chmod +x /tmp/g/Godot*
+          cd prototype
+          printf 'config_version=5\n[application]\nconfig/name="Blockpuan Preview"\nrun/main_scene="res://main.tscn"\n[display]\nwindow/size/viewport_width=540\nwindow/size/viewport_height=960\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n' > project.godot
+          printf '[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://main.gd" id="1"]\n[node name="Main" type="Node3D"]\nscript = ExtResource("1")\n' > main.tscn
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a /tmp/g/Godot* --path . --write-movie preview.avi --fixed-fps 30 --quit-after 180
+          ffmpeg -y -i preview.avi -c:v libx264 -pix_fmt yuv420p -movflags +faststart preview.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: character-preview
+          path: prototype/preview.mp4
