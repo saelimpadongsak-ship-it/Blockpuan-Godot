@@ -1,0 +1,29 @@
+name: Godot cloud renderer check
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1-mesa-dri ffmpeg unzip
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot*
+          xvfb-run -a /tmp/godot/Godot* --version
+      - name: Test graphics and movie capture
+        run: |
+          mkdir -p /tmp/render-test
+          printf 'config_version=5\n[application]\nconfig/name="Cloud test"\nrun/main_scene="res://test.tscn"\n[display]\nwindow/size/viewport_width=360\nwindow/size/viewport_height=640\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n' > /tmp/render-test/project.godot
+          printf '[gd_scene format=3]\n[node name="Test" type="Node3D"]\n[node name="Camera3D" type="Camera3D" parent="."]\nposition=Vector3(0,0,4)\ncurrent=true\n' > /tmp/render-test/test.tscn
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a /tmp/godot/Godot* --path /tmp/render-test --write-movie /tmp/render-test/test.avi --quit-after 30
+          ffprobe -v error /tmp/render-test/test.avi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: renderer-test
+          path: /tmp/render-test/test.avi
